@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Decentralized Message History</title>
+    <!-- Load Tailwind CSS for modern, responsive styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Ethers.js Library for blockchain interaction -->
+    <script src="https://cdn.ethers.io/ethers/latest/ethers.min.js"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f7f9fc; }
+        /* Custom scrollbar for better feel */
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #6366f1; border-radius: 3px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #e0e7ff; }
+    </style>
+</head>
+<body class="min-h-screen p-4 sm:p-8 flex items-start justify-center">
+
+    <!-- ---------------------------------------------------------------------- -->
+    <!--           CORRECTED SOLDIITY SMART CONTRACT STRUCTURE (FOR REFERENCE)  -->
+    <!-- ---------------------------------------------------------------------- -->
+    <!--
+    // SPDX-License-Identifier: MIT
+    pragma solidity ^0.8.0;
+
+    contract GreetingCard {
+        // Define a structure to hold the message details
+        struct Message {
+            address sender;
+            string content;
+            uint256 timestamp;
+        }
+
+        // Array to store all messages
+        Message[] public messages;
+
+        // Event to notify off-chain applications when a new message is added
+        event MessageAdded(address indexed sender, string content, uint256 timestamp);
+
+        constructor() {
+            // Initial message when the contract is deployed
+            messages.push(Message(msg.sender, "Welcome to the Decentralized Message Board!", block.timestamp));
+        }
+
+        // Function to add a new message to the history
+        function addMessage(string memory _content) public {
+            // Basic validation for message length
+            require(bytes(_content).length > 0 && bytes(_content).length <= 256, "Message must be 1-256 characters.");
+
+            // Add the new message to the array with current details
+            messages.push(Message(msg.sender, _content, block.timestamp)); 
+
+            // Emit the event
+            emit MessageAdded(msg.sender, _content, block.timestamp);
+        }
+
+        // View function to retrieve all messages
+        function getAllMessages() public view returns (Message[] memory) {
+            return messages;
+        }
+    }
+    -->
+
+    <div id="app" class="w-full max-w-xl bg-white shadow-2xl rounded-xl p-6 sm:p-8 border border-gray-100 transition-all duration-300">
+        <h1 class="text-3xl font-extrabold text-indigo-700 mb-2">
+            dApp Message History
+        </h1>
+        <p class="text-gray-500 mb-6 text-sm">
+            Every entry below is stored permanently and immutably in a smart contract on the Ethereum blockchain.
+        </p>
+
+        <!-- Connection Status -->
+        <div id="status" class="mb-6 p-3 text-sm font-semibold rounded-lg bg-red-100 text-red-700 transition-all duration-300">
+            Connecting to Ethereum...
+        </div>
+
+        <!-- Message History Display -->
+        <div class="mb-8 p-6 bg-indigo-50 rounded-xl shadow-inner border border-indigo-200">
+            <h2 class="text-xl font-bold text-indigo-800 mb-4 flex items-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                Message History
+            </h2>
+            <div id="messageHistory" class="custom-scrollbar max-h-80 overflow-y-auto space-y-4">
+                <div class="text-center text-gray-500 italic">Please connect your wallet...</div>
+            </div>
+        </div>
+
+        <!-- Input Form to Update Message -->
+        <div class="p-6 bg-white border border-gray-200 rounded-xl shadow-lg">
+            <h2 class="text-xl font-bold text-gray-700 mb-4">
+                Add New Message
+            </h2>
+            <textarea id="newMessageInput"
+                      class="w-full p-3 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 transition duration-150 custom-scrollbar resize-none"
+                      placeholder="Share your message (max 256 characters)"
+                      maxlength="256"
+                      rows="3"></textarea>
+
+            <button id="setMessageButton"
+                    class="mt-4 w-full py-3 px-4 bg-indigo-600 text-white font-semibold rounded-lg shadow-md hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-500 focus:ring-opacity-50 transition duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
+                    onclick="setNewMessage()"
+                    disabled>
+                Post Message to Blockchain (Requires Gas)
+            </button>
+
+            <!-- Transaction Status/Feedback -->
+            <p id="txStatus" class="mt-3 text-sm text-center text-gray-500 min-h-[1.25rem]"></p>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. Contract Configuration (FINAL CONFIGURATION) ---
+
+        // Your deployed contract address is now correctly configured here!
+        const CONTRACT_ADDRESS = "0xf8e81D47203A594245E36C48e151709F0C19fBe8"; 
+
+        // The Application Binary Interface (ABI)
+        const ABI = [
+            {
+                "inputs": [],
+                "stateMutability": "nonpayable",
+                "type": "constructor"
+            },
+            {
+                "anonymous": false,
+                "inputs": [
+                    {
+                        "indexed": true,
+                        "internalType": "address",
+                        "name": "sender",
+                        "type": "address"
+                    },
+                    {
+                        "indexed": false,
+                        "internalType": "string",
+                        "name": "content",
+                        "type": "string"
+                    },
+                    {
+                        "indexed": false,
+                        "internalType": "uint256",
+                        "name": "timestamp",
+                        "type": "uint256"
+                    }
+                ],
+                "name": "MessageAdded",
+                "type": "event"
+            },
+            {
+                "inputs": [
+                    {
+                        "internalType": "string",
+                        "name": "_content",
+                        "type": "string"
+                    }
+                ],
+                "name": "addMessage",
+                "outputs": [],
+                "stateMutability": "nonpayable",
+                "type": "function"
+            },
+            {
+                "inputs": [],
+                "name": "getAllMessages",
+                "outputs": [
+                    {
+                        "components": [
+                            {
+                                "internalType": "address",
+                                "name": "sender",
+                                "type": "address"
+                            },
+                            {
+                                "internalType": "string",
+                                "name": "content",
+                                "type": "string"
+                            },
+                            {
+                                "internalType": "uint256",
+                                "name": "timestamp",
+                                "type": "uint256"
+                            }
+                        ],
+                        "internalType": "struct GreetingCard.Message[]",
+                        "name": "",
+                        "type": "tuple[]"
+                    }
+                ],
+                "stateMutability": "view",
+                "type": "function"
+            },
+            {
+                "inputs": [
+                    {
+                        "internalType": "uint256",
+                        "name": "",
+                        "type": "uint256"
+                    }
+                ],
+                "name": "messages",
+                "outputs": [
+                    {
+                        "internalType": "address",
+                        "name": "sender",
+                        "type": "address"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "content",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "timestamp",
+                        "type": "uint256"
+                    }
+                ],
+                "stateMutability": "view",
+                "type": "function"
+            }
+        ];
+
+
+        // --- 2. Global State and References ---
+        let provider;
+        let signer;
+        let contract;
+        const statusElement = document.getElementById('status');
+        const historyElement = document.getElementById('messageHistory');
+        const txStatusElement = document.getElementById('txStatus');
+        const inputElement = document.getElementById('newMessageInput');
+        const buttonElement = document.getElementById('setMessageButton');
+
+        // --- 3. Utility Functions ---
+
+        /**
+         * Converts plain text to HTML for display, escaping potential injection.
+         * @param {string} text
+         */
+        function escapeHtml(text) {
+            if (typeof text !== 'string') return '';
+            const map = {
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            };
+            return text.replace(/[&<>"']/g, (m) => map[m]);
+        }
+
+        /**
+         * Update the connection status display.
+         * @param {string} message
+         * @param {string} type 'success', 'error', or 'info'
+         */
+        function updateStatus(message, type = 'info') {
+            let bgColor, textColor;
+            switch (type) {
+                case 'success':
+                    bgColor = 'bg-green-100';
+                    textColor = 'text-green-700';
+                    break;
+                case 'error':
+                    bgColor = 'bg-red-100';
+                    textColor = 'text-red-700';
+                    break;
+                case 'info':
+                default:
+                    bgColor = 'bg-indigo-100';
+                    textColor = 'text-indigo-700';
+                    break;
+            }
+            statusElement.className = `mb-6 p-3 text-sm font-semibold rounded-lg ${bgColor} ${textColor} transition-all duration-300`;
+            statusElement.textContent = message;
+        }
+
+        /**
+         * Formats a Unix timestamp into a readable date string.
+         * @param {BigInt | string | number} timestampBn - The timestamp
+         */
+        function formatTimestamp(timestampBn) {
+            try {
+                // Ethers.js v6 returns BigInt for uint256
+                const timestampMs = Number(timestampBn) * 1000;
+                return new Date(timestampMs).toLocaleString();
+            } catch (e) {
+                console.error("Error formatting timestamp:", e);
+                return 'Invalid Date';
+            }
+        }
+
+        // --- 4. Core dApp Logic ---
+
+        /**
+         * Connects to the user's injected Ethereum provider (like MetaMask)
+         * and initializes Ethers.js components.
+         */
+        async function connectWallet() {
+            if (CONTRACT_ADDRESS === "0x" || CONTRACT_ADDRESS === "0x0000000000000000000000000000000000000000") {
+                 updateStatus("Configuration Error: The contract address is invalid. Please deploy the contract first.", 'error');
+                 historyElement.innerHTML = '<div class="text-center text-red-500 font-medium">Configuration Error: Invalid contract address.</div>';
+                 return;
+            }
+
+            try {
+                if (!window.ethereum) {
+                    updateStatus("Error: MetaMask or compatible wallet not found. Please install one to use this dApp.", 'error');
+                    return;
+                }
+
+                // Request account access
+                await window.ethereum.request({ method: 'eth_requestAccounts' });
+
+                // Initialize Ethers.js provider and signer (Ethers v6)
+                provider = new ethers.BrowserProvider(window.ethereum);
+                signer = await provider.getSigner();
+
+                // Initialize the Contract instance for writing transactions
+                contract = new ethers.Contract(CONTRACT_ADDRESS, ABI, signer);
+
+                updateStatus(`Wallet connected: ${signer.address.substring(0, 6)}...`, 'success');
+                buttonElement.disabled = false;
+                buttonElement.textContent = 'Post Message to Blockchain (Requires Gas)';
+
+                // Fetch initial message history
+                await getMessageHistory();
+
+                // Set up handlers for connection changes
+                window.ethereum.on('accountsChanged', () => window.location.reload());
+                window.ethereum.on('chainChanged', () => window.location.reload());
+
+            } catch (error) {
+                console.error("Connection error:", error);
+                // Check if user denied the connection request
+                if (error.code === 4001) {
+                     updateStatus("Connection Denied: You must connect your wallet to use this dApp.", 'error');
+                } else {
+                     updateStatus(`Connection failed. Error: ${error.message || error.code || 'Unknown error'}`, 'error');
+                }
+
+            }
+        }
+
+        /**
+         * Reads the full message history from the smart contract (view function).
+         */
+        async function getMessageHistory() {
+            historyElement.innerHTML = '<div class="text-center text-gray-500 italic">Fetching message history...</div>';
+            try {
+                if (!provider) return;
+
+                // Use a Contract instance attached only to the Provider for read-only functions
+                const readOnlyContract = new ethers.Contract(CONTRACT_ADDRESS, ABI, provider);
+                const messages = await readOnlyContract.getAllMessages();
+
+                if (messages.length === 0) {
+                    historyElement.innerHTML = '<div class="text-center text-gray-500 italic">No messages found yet! Be the first to post.</div>';
+                    return;
+                }
+
+                // Render the messages (in reverse order so newest is on top)
+                historyElement.innerHTML = messages.reverse().map(msg => `
+                    <div class="p-4 border border-indigo-300 bg-white rounded-lg shadow-sm">
+                        <p class="text-gray-700 break-words">${escapeHtml(msg.content)}</p>
+                        <div class="mt-2 text-xs text-gray-500 flex justify-between">
+                            <span>By: <span class="font-mono text-indigo-600">${msg.sender.substring(0, 6)}...${msg.sender.substring(38)}</span></span>
+                            <span>On: ${formatTimestamp(msg.timestamp)}</span>
+                        </div>
+                    </div>
+                `).join('');
+
+            } catch (error) {
+                console.error("Error fetching message history:", error);
+                historyElement.innerHTML = '<div class="text-center text-red-500 font-medium">Error reading history. Ensure MetaMask is on the correct network.</div>';
+            }
+        }
+
+        /**
+         * Writes a new message to the smart contract (state-changing function).
+         */
+        async function setNewMessage() {
+            const newMessage = inputElement.value.trim();
+            if (newMessage.length === 0) {
+                txStatusElement.textContent = 'Please enter a message.';
+                return;
+            }
+
+            try {
+                buttonElement.disabled = true;
+                txStatusElement.textContent = 'Awaiting wallet confirmation...';
+                buttonElement.textContent = 'Awaiting Confirmation...';
+
+                // Call the smart contract function
+                const tx = await contract.addMessage(newMessage);
+
+                txStatusElement.textContent = `Transaction submitted: ${tx.hash.substring(0, 10)}... Waiting for confirmation.`;
+                buttonElement.textContent = 'Mining Transaction...';
+
+                // Wait for the transaction to be mined
+                const receipt = await tx.wait();
+
+                if (receipt && receipt.status === 1) {
+                    txStatusElement.textContent = 'Success! Message posted to the blockchain.';
+                    buttonElement.textContent = 'Post Message to Blockchain (Requires Gas)';
+                    // Update the displayed message immediately
+                    await getMessageHistory();
+                    inputElement.value = ''; // Clear the input field
+                } else {
+                    txStatusElement.textContent = 'Transaction failed on chain.';
+                    buttonElement.textContent = 'Transaction Failed';
+                }
+
+
+            } catch (error) {
+                console.error("Transaction error:", error);
+                // Handle user rejecting the transaction, or network errors
+                const errorMessage = error.code === 'ACTION_REJECTED' ? 'User rejected request.' : 'Check console for details.';
+                txStatusElement.textContent = `Transaction aborted or failed: ${errorMessage}`;
+                buttonElement.textContent = 'Post Message to Blockchain (Requires Gas)';
+            } finally {
+                buttonElement.disabled = false;
+            }
+        }
+
+        // --- 5. Initialization ---
+
+        window.onload = connectWallet;
+
+    </script>
+</body>
+</html>
+
